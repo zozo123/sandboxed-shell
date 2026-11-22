@@ -9,8 +9,9 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-RUNNER = Path(__file__).resolve().parent.parent / "plugins" / "sandboxed-shell" / "bin" / "sbx.py"
+RUNNER =Path(__file__).resolve().parent.parent / "plugins" / "sandboxed-shell" / "bin" / "sbx.py"
 spec = importlib.util.spec_from_file_location("sbx", RUNNER)
 sbx = importlib.util.module_from_spec(spec)
 sys.modules["sbx"] = sbx
@@ -19,18 +20,28 @@ spec.loader.exec_module(sbx)
 CFG = {"exclude": [], "secrets": []}
 
 
+def absolute_path_only(case):
+    """apply_pull_tar reads PATH; a relative entry ("." or "node_modules/.bin") in the developer's
+    PATH would make every executable file and link in these tests count as a command."""
+    entries = [entry for entry in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(entry)]
+    patcher = mock.patch.dict(os.environ, {"PATH": os.pathsep.join(entries)})
+    patcher.start()
+    case.addCleanup(patcher.stop)
+
+
 def make_tar(path, members, deleted=()):
-    """members: list of (name, kind, payload) with kind in file, dir, sym, hard, fifo."""
+    """members: list of (name, kind, payload) or (name, kind, payload, mode) with kind in file,
+    dir, sym, hard, fifo. Files are 0o755 unless a mode is given."""
     with tarfile.open(path, "w") as tar:
         listing = b"".join(name.encode() + b"\0" for name in deleted)
         info = tarfile.TarInfo(f"{sbx.META}/deleted")
         info.size = len(listing)
         tar.addfile(info, io.BytesIO(listing))
-        for name, kind, payload in members:
+        for name, kind, payload, *mode in members:
             info = tarfile.TarInfo(name)
             if kind == "file":
                 data = payload.encode()
-                info.size, info.mode = len(data), 0o755
+                info.size, info.mode = len(data), (mode[0] if mode else 0o755)
                 tar.addfile(info, io.BytesIO(data))
                 continue
             info.type = {"dir": tarfile.DIRTYPE, "sym": tarfile.SYMTYPE,
@@ -41,6 +52,7 @@ def make_tar(path, members, deleted=()):
 
 class Mirroring(unittest.TestCase):
     def setUp(self):
+        absolute_path_only(self)
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="sbx-local-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.root = os.path.join(self.tmp, "project")

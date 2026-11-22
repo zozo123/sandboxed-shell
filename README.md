@@ -5,6 +5,12 @@ sandbox instead of on your machine. Works with Snowflake's CoCo CLI and with Cla
 OpenShell is open source (Apache-2.0) and runs on your machine or your own hosts, so your
 project does not leave them.
 
+CoCo CLI also has sandbox options of its own: `/sandbox` (experimental) restricts commands
+with the operating system's sandbox and still runs them on your machine, and
+`cortex --cloud` runs them in a Snowflake-managed container on a mounted workspace. This
+project is the OpenShell option: a separate Linux sandbox working on a copy of your local
+checkout; if no sandbox can be reached, the command does not run.
+
 ## Three ways to use it
 
 | Way | What it does | What it guarantees |
@@ -83,7 +89,7 @@ sandbox can read it.
   stopped them there; a failing hook blocked the call; Git hooks written in the sandbox did
   not reach the machine; with `bash` denied, the MCP tool ran the commands. CoCo itself ran
   inside OpenShell with only the Snowflake host reachable.
-- 61 unit tests in CI on Linux and macOS, Python 3.9 and 3.14. They run 32 command strings,
+- 67 unit tests in CI on Linux and macOS, Python 3.9 and 3.14. They run 32 command strings,
   19 of them injection attempts, through sh, bash, zsh, dash and ksh, with a canary file that
   must never appear on the host.
 - 39 end-to-end tests against real OpenShell 0.1.2 and 0.1.9 sandboxes. Run them with

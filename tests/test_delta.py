@@ -23,6 +23,7 @@ def digest(rules):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        test_local.absolute_path_only(self)
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="sbx-delta-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.root = os.path.join(self.tmp, "project")

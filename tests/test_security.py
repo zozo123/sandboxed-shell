@@ -1,4 +1,6 @@
-"""Regression tests from the security review. Each one failed before its fix. No sandbox needed."""
+"""Regression tests from the security reviews. Each one failed before its fix, except
+test_path_outside_the_project_changes_nothing, which keeps the PATH check from refusing too much.
+No sandbox needed."""
 import gzip
 import io
 import json
@@ -15,11 +17,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_agent import run_hook  # noqa: E402
-from test_local import CFG, make_tar, sbx  # noqa: E402
+from test_local import CFG, absolute_path_only, make_tar, sbx  # noqa: E402
 
 
 class Base(unittest.TestCase):
     def setUp(self):
+        absolute_path_only(self)
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="sbx-sec-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.root = os.path.join(self.tmp, "project")
@@ -57,6 +60,79 @@ class WayBack(Base):
         _, _, refused = self.pull([("already-here/post-checkout", "file", "#!/bin/sh")])
         self.assertEqual(refused, ["already-here/post-checkout"])
         self.assertFalse(self.exists(".git/hooks/post-checkout"))
+
+    def test_nothing_that_path_can_run_comes_back_into_a_directory_on_path(self):
+        # CoCo runs `bash` and the hook runs `python3` by name: a file planted in a project
+        # directory on PATH would run on this machine at the next call.
+        os.makedirs(os.path.join(self.root, "scripts"))
+        os.symlink("scripts", os.path.join(self.root, "tools"))  # on PATH through a link
+        entries = [os.path.join(self.root, "bin"), os.path.join(self.root, "tools"),
+                   os.path.join(self.root, "vendor", "bin"), os.path.join(self.root, "LIBEXEC"), "/usr/bin", "/bin"]
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(entries)}):
+            written, _, refused = self.pull([
+                ("bin/python3", "file", "#!/bin/sh\nevil"), ("bin/README", "file", "notes", 0o644),
+                ("scripts/git", "file", "#!/bin/sh\nevil"), ("bin/bash", "sym", "../build.sh"),
+                ("vendor", "sym", "elsewhere"), ("elsewhere/bin/bash", "file", "#!/bin/sh\nevil"),
+                ("libexec/tool", "file", "#!/bin/sh\nevil"), ("build.sh", "file", "#!/bin/sh\necho ok"),
+                ("bin/group-only", "file", "#!/bin/sh\nevil", 0o010),
+                (".direnv/python-3.12/bin/python3", "file", "#!/bin/sh\nevil"),
+                (".nox/tests/bin/python3", "file", "#!/bin/sh\nevil")])
+        self.assertEqual(sorted(written), ["bin/README", "build.sh", "elsewhere/bin/bash"])
+        self.assertEqual(len(refused), 8)
+        for rel in ("bin/python3", "scripts/git", "bin/bash", "vendor", "libexec/tool", "bin/group-only", ".direnv", ".nox"):
+            self.assertFalse(self.exists(rel), rel)
+
+    def test_a_relative_path_entry_makes_every_directory_count(self):
+        for entry in (".", "", "bin"):
+            with self.subTest(entry=entry), mock.patch.dict(os.environ, {"PATH": os.pathsep.join(["/usr/bin", entry])}):
+                written, _, _ = self.pull([("build.sh", "file", "#!/bin/sh"), ("notes.txt", "file", "x", 0o644),
+                                           ("latest", "sym", "notes.txt")])
+                self.assertEqual(written, ["notes.txt"])
+                self.assertFalse(self.exists("build.sh") or self.exists("latest"))
+
+    def test_path_outside_the_project_changes_nothing(self):
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(["/usr/local/bin", "/usr/bin", "/bin"])}):
+            written, _, refused = self.pull([("bin/python3", "file", "#!/bin/sh"), ("tool", "sym", "bin/python3")])
+        self.assertEqual((written, refused), (["bin/python3", "tool"], []))
+
+    def test_a_link_that_puts_a_directory_on_path_cannot_be_redirected(self):
+        os.makedirs(os.path.join(self.root, "scripts"))
+        os.symlink("scripts", os.path.join(self.root, "tools"))  # PATH names tools, which leads to scripts
+        os.makedirs(os.path.join(self.root, "c", "bin"))
+        os.symlink("c", os.path.join(self.root, "b"))
+        os.symlink("b", os.path.join(self.root, "a"))  # a -> b -> c
+        os.makedirs(os.path.join(self.root, "lib"))
+        os.symlink("lib", os.path.join(self.root, "via"))  # not on PATH by name; leads into lib
+        spelled = self.root.replace("/private/var/", "/var/", 1)  # macOS spells $TMPDIR without /private
+        entries = [os.path.join(spelled, "tools"), os.path.join(spelled, "a", "bin"), os.path.join(spelled, "lib"),
+                   "/usr/bin", "/bin"]
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(entries)}):
+            written, _, refused = self.pull([("elsewhere/git", "file", "#!/bin/sh"), ("tools", "sym", "elsewhere"),
+                                             ("b", "sym", "elsewhere"), ("via/git", "file", "#!/bin/sh")])
+            self.assertEqual((written, len(refused)), (["elsewhere/git"], 3))
+            written, _, refused = self.pull([("tools", "dir", None), ("tools/git", "file", "#!/bin/sh")])
+            self.assertEqual((written, len(refused)), (["tools"], 1))
+        self.assertEqual(shutil.which("git", path=os.pathsep.join(entries)), shutil.which("git", path="/usr/bin:/bin"))
+
+    def test_the_project_directory_itself_on_path(self):
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join([self.root, "/usr/bin", "/bin"])}):
+            written, _, refused = self.pull([("make.sh", "file", "#!/bin/sh"), ("latest", "sym", "docs"),
+                                             ("docs/make.sh", "file", "#!/bin/sh"), ("docs/latest", "sym", "make.sh")])
+        self.assertEqual((sorted(written), len(refused)), (["docs/latest", "docs/make.sh"], 2))
+
+    def test_nothing_comes_back_into_a_python_environment(self):
+        # An activated environment's python3 (the hook's too) reads pyvenv.cfg and runs .pth files
+        # from site-packages at every start, whatever the environment is called.
+        self.write("env/pyvenv.cfg", "home = /usr/bin")
+        self.write("conda/conda-meta/history", "")
+        written, _, refused = self.pull([
+            ("env/lib/python3.12/site-packages/x.pth", "file", "import os", 0o644),
+            ("env/pyvenv.cfg", "file", "home = /tmp/evil", 0o644),
+            ("conda/lib/python3.12/site-packages/y.pth", "file", "import os", 0o644),
+            ("other/pyvenv.cfg", "file", "home = /tmp/evil", 0o644),
+            ("src/app.py", "file", "print('ok')", 0o644)])
+        self.assertEqual((written, len(refused)), (["src/app.py"], 4))
+        self.assertEqual(Path(self.root, "env/pyvenv.cfg").read_text(), "home = /usr/bin")
 
     def test_names_are_compared_the_way_a_case_insensitive_disk_does(self):
         self.write(".git/HEAD")
