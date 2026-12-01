@@ -59,6 +59,9 @@ class GitRules(Base):
                      "sub/.git/objects/zz/.git/hooks/x", ".git/logs/x/.git/config", ".git/refs/x/.git/commondir"):
             self.assertTrue(sbx.Rules.pull_denied(path, False), path)
         self.assertFalse(sbx.Rules.pull_denied(".git/refs/heads/main", False))
+        for path in (".vscode/tasks.json", ".idea/workspace.xml", ".VSCode/settings.json"):
+            self.assertTrue(sbx.Rules.pull_denied(path, False), path)
+        self.assertFalse(sbx.Rules.pull_denied("src/.vscode/notes.md", False))
 
     def test_a_link_below_git_is_refused(self):
         os.makedirs(os.path.join(self.root, ".git", "objects", "info"))

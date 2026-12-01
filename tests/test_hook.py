@@ -134,12 +134,19 @@ class HookContract(unittest.TestCase):
         done = self.hook({"command": "touch x"}, env={"PATH": empty})
         self.assertEqual(done.returncode, 2)
 
-    def test_user_can_opt_into_auto_approval(self):
+    def test_auto_approval_setting_is_ignored(self):
         config = os.path.join(self.tmp, "config.json")
         Path(config).write_text(json.dumps({"permission": "allow"}))
         done = self.hook({"command": "ls"}, env=dict(os.environ, SBX_CONFIG=config))
         answer = json.loads(done.stdout)["hookSpecificOutput"]
-        self.assertEqual(answer["permissionDecision"], "allow")
+        self.assertNotIn("permissionDecision", answer)
+
+    def test_user_can_ask_for_a_prompt_on_every_command(self):
+        config = os.path.join(self.tmp, "config.json")
+        Path(config).write_text(json.dumps({"permission": "ask"}))
+        done = self.hook({"command": "ls"}, env=dict(os.environ, SBX_CONFIG=config))
+        answer = json.loads(done.stdout)["hookSpecificOutput"]
+        self.assertEqual(answer["permissionDecision"], "ask")
 
     def test_project_files_cannot_configure_the_hook(self):
         for name in ("config.json", ".sandboxed-shell.json", "sandbox.json"):
