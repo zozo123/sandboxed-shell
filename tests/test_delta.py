@@ -62,6 +62,10 @@ class GitRules(Base):
         for path in (".vscode/tasks.json", ".idea/workspace.xml", ".VSCode/settings.json"):
             self.assertTrue(sbx.Rules.pull_denied(path, False), path)
         self.assertFalse(sbx.Rules.pull_denied("src/.vscode/notes.md", False))
+        # A repository nested in a denied directory does not open a way back for it.
+        for path in (".vscode/.git/HEAD", ".idea/.git/refs/heads/main", ".claude/.git/objects/ab/cd"):
+            self.assertTrue(sbx.Rules.pull_denied(path, False), path)
+        self.assertFalse(sbx.Rules.pull_denied("sub/.git/HEAD", False))
 
     def test_a_link_below_git_is_refused(self):
         os.makedirs(os.path.join(self.root, ".git", "objects", "info"))
