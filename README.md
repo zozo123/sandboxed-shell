@@ -11,6 +11,12 @@ with the operating system's sandbox and still runs them on your machine, and
 project is the OpenShell option: a separate Linux sandbox working on a copy of your local
 checkout; if no sandbox can be reached, the command does not run.
 
+> The maintained copy of this plugin lives in Snowflake Labs:
+> [coco-skills/plugins/sandboxed-shell](https://github.com/Snowflake-Labs/coco-skills/tree/main/plugins/sandboxed-shell).
+> For a step by step walkthrough, see the Snowflake guide
+> [Run CoCo CLI shell commands in an OpenShell sandbox](https://www.snowflake.com/en/developers/guides/coco-sandboxed-shell-with-openshell/).
+> For Salesforce, see [sf-sandboxed-shell](https://github.com/zozo123/sf-sandboxed-shell).
+
 ## Three ways to use it
 
 | Way | What it does | What it guarantees |
