@@ -1,9 +1,12 @@
 # sandboxed-shell
 
-Run your coding agent's shell commands in an [NVIDIA OpenShell](https://docs.nvidia.com/openshell/latest/)
-sandbox instead of on your machine. Works with Snowflake's CoCo CLI and with Claude Code.
-OpenShell is open source (Apache-2.0) and runs on your machine or your own hosts, so your
-project does not leave them.
+Run your AI coding agent's shell commands in an [NVIDIA OpenShell](https://docs.nvidia.com/openshell/latest/)
+sandbox instead of directly on your machine. Works with Snowflake's CoCo CLI and with Claude Code.
+The plugin routes the shell tool only; to put the whole agent in the sandbox, see
+[Three ways to use it](#three-ways-to-use-it). OpenShell is open source (Apache-2.0) and runs on
+your machine or your own hosts, so your project does not leave them.
+
+By [Yossi Eliaz](https://github.com/zozo123) · [Collected works](https://zozo123.github.io/)
 
 CoCo CLI also has sandbox options of its own: `/sandbox` (experimental) restricts commands
 with the operating system's sandbox and still runs them on your machine, and
@@ -12,10 +15,14 @@ project is the OpenShell option: a separate Linux sandbox working on a copy of y
 checkout; if no sandbox can be reached, the command does not run.
 
 > The maintained copy of this plugin lives in Snowflake Labs:
-> [coco-skills/plugins/sandboxed-shell](https://github.com/Snowflake-Labs/coco-skills/tree/main/plugins/sandboxed-shell).
+> [coco-skills/plugins/sandboxed-shell](https://github.com/Snowflake-Labs/coco-skills/tree/main/plugins/sandboxed-shell)
+> (added in [coco-skills#130](https://github.com/Snowflake-Labs/coco-skills/pull/130)).
 > For a step by step walkthrough, see the Snowflake guide
 > [Run CoCo CLI shell commands in an OpenShell sandbox](https://www.snowflake.com/en/developers/guides/coco-sandboxed-shell-with-openshell/).
-> For Salesforce, see [sf-sandboxed-shell](https://github.com/zozo123/sf-sandboxed-shell).
+> For Salesforce, see [sf-sandboxed-shell](https://github.com/zozo123/sf-sandboxed-shell): the
+> Salesforce CLI in OpenShell, with the access token kept outside the sandbox.
+> Related: [ForgeFS](https://github.com/zozo123/forgefs), isolated workspaces for concurrent
+> coding agents.
 
 ## Three ways to use it
 
